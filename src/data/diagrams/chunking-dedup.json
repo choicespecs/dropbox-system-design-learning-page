@@ -14,8 +14,8 @@
     "nodes": [
       { "id": "file", "label": "Local File", "x": 110, "y": 110, "description": "The full file on the client's disk." },
       { "id": "chunker", "label": "Fixed 4MB Chunker", "x": 330, "y": 110, "description": "Splits the file at fixed byte offsets into 4MB blocks." },
-      { "id": "exists", "label": "BlockService.exists", "x": 550, "y": 55, "description": "Checks which block hashes the server already has stored." },
-      { "id": "put", "label": "BlockService.put", "x": 550, "y": 165, "description": "Uploads only the blocks not already present anywhere in the store." }
+      { "id": "exists", "label": "POST /blocks/check", "x": 550, "y": 55, "description": "Checks which block hashes the server already has stored." },
+      { "id": "put", "label": "PUT /blocks/{hash}", "x": 550, "y": 165, "description": "Uploads only the blocks not already present anywhere in the store." }
     ],
     "edges": [
       { "from": "file", "to": "chunker" },

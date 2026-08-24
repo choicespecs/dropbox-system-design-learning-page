@@ -50,11 +50,21 @@ a bounded, single-transaction operation, unlike nested-set's write cost.
 ## API Design
 
 ```
-Metadata.getEntry(path) -> { file_id, type, current_version_id, ... }
-Metadata.listFolder(path) -> [entries]                         -- prefix query over materialized path
-Metadata.createVersion(file_id, block_hashes, parent_version_id) -> version_id  -- see Sync Protocol's commit()
-Metadata.move(path, new_path) -> void                            -- rewrites the materialized path prefix
-Metadata.delete(path) -> void                                    -- soft delete; see Conflict Resolution & Versioning
+GET /metadata?path={path}
+  -> 200 { file_id, type, current_version_id, ... }
+
+GET /folders?path={path}
+  -> 200 [entries, ...]                   -- prefix query over materialized path
+
+POST /files/{file_id}/versions
+  -> same endpoint Sync Protocol commits new versions through — see that subsystem
+
+POST /files/move
+  Body: { path, new_path }
+  -> 200                                   -- rewrites the materialized path prefix
+
+DELETE /files?path={path}
+  -> 200                                   -- soft delete; see Conflict Resolution & Versioning
 ```
 
 ## Database Schema
@@ -148,15 +158,15 @@ Three refinements on top of namespace sharding:
 - **Per-shard journal integration**: every metadata write also appends to
   that namespace's change journal (from Sync Protocol) in the same
   transaction, so "the write succeeded" and "the write is visible to
-  other devices' `listChanges`" can never disagree.
-- **Read replicas per shard**: `listFolder` and `getEntry` reads vastly
+  other devices via `GET /changes`" can never disagree.
+- **Read replicas per shard**: `GET /folders` and `GET /metadata` reads vastly
   outnumber writes; route reads to asynchronously-replicated followers of
   each shard, keeping writes on the primary, to scale read throughput
   independently of write throughput.
 
 ```
 Write ──▶ Shard Primary (files/file_versions write + journal append, one transaction) ──▶ replicates to
-Read  ──▶ Shard Read Replica (listFolder / getEntry)
+Read  ──▶ Shard Read Replica (GET /folders / GET /metadata)
 ```
 
 ### Tradeoffs
@@ -165,7 +175,7 @@ Read  ──▶ Shard Read Replica (listFolder / getEntry)
 - **Pro**: Coupling the metadata write to the journal append in one
   transaction removes an entire class of "metadata says X but no device
   ever heard about it" bugs.
-- **Pro**: Read replicas absorb the read-heavy `listFolder`/`getEntry`
+- **Pro**: Read replicas absorb the read-heavy `GET /folders`/`GET /metadata`
   traffic without adding load to the shard doing all the writes.
 - **Con**: Reads from a replica are asynchronously replicated, so a client
   can briefly see stale metadata right after its own write if routed to a

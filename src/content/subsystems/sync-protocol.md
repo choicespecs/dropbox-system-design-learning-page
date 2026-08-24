@@ -50,19 +50,25 @@ cheaply, without re-hashing every file on every event.
 ## API Design
 
 ```
-Client.commit(file_path, block_hashes: [hash], parent_version_id) -> version_id
-   -- atomically creates a new file version pointing at an ordered block list,
-      only if parent_version_id still matches the server's current version (see Conflict Resolution)
+POST /files/{file_id}/versions
+  Body: { block_hashes: [hash, ...], parent_version_id }
+  -> 201 { version_id }  |  409 Conflict   (stale parent_version_id — see Conflict Resolution)
 
-Client.listChanges(since_cursor) -> { changes: [...], cursor }
-   -- pulls everything that changed since the last time this device checked in
+GET /changes?cursor={cursor}
+  -> 200 { changes: [...], cursor }
 
-Client.getBlockList(file_id, version_id) -> [hash]
-   -- fetches which blocks a given version needs, so a device can download only what it's missing
+GET /files/{file_id}/versions/{version_id}/blocks
+  -> 200 [hash, ...]
 ```
 
-`commit` is the write path (upload); `listChanges` is the read path
-(download) — every device runs both continuously.
+`POST .../versions` atomically creates a new file version pointing at an
+ordered block list, but only if `parent_version_id` still matches the
+server's current version. `GET /changes` is the read path (download),
+pulling everything that changed since the last time this device checked
+in. `GET .../blocks` fetches which blocks a given version needs, so a
+device can download only what it's missing. Every device calls the commit
+endpoint and the changes endpoint continuously — commit is the write path
+(upload), changes is the read path (download).
 
 ## Basic Approach — Full Poll, Full Re-upload
 
@@ -98,8 +104,8 @@ with a **change cursor**: each device remembers the last change it
 processed, and asks the server for only what happened since then.
 
 ```
-FS event ──▶ Local Index diff ──▶ Chunker (changed blocks only) ──▶ commit()
-Server change log ──▶ listChanges(since_cursor) ──▶ apply deltas locally ──▶ advance cursor
+FS event ──▶ Local Index diff ──▶ Chunker (changed blocks only) ──▶ POST /files/{file_id}/versions
+Server change log ──▶ GET /changes?cursor=... ──▶ apply deltas locally ──▶ advance cursor
 ```
 
 ### Tradeoffs
@@ -111,10 +117,10 @@ Server change log ──▶ listChanges(since_cursor) ──▶ apply deltas loc
   the whole tree.
 - **Con**: The client still has to *learn* that something changed on the
   server somehow — a cursor-based pull still needs a trigger to know when
-  to pull. Left as pure polling of `listChanges`, this reintroduces the
+  to pull. Left as pure polling of `GET /changes`, this reintroduces the
   same latency-vs-server-load tradeoff polling always has. That trigger is
   exactly what the Notification Service subsystem solves — a lightweight
-  push telling a device "something changed, go call `listChanges` now,"
+  push telling a device "something changed, go call `GET /changes` now,"
   rather than the device guessing when to ask.
 
 ## Advanced Approach — Streaming, Two-Way Sync With a Journal

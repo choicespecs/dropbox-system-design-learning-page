@@ -15,7 +15,7 @@
       { "id": "watcher", "label": "FS Watcher (inotify)", "x": 110, "y": 55, "description": "OS emits an event the instant a local file changes." },
       { "id": "index", "label": "Local Index", "x": 330, "y": 55, "description": "Client's own DB of path → last-known state." },
       { "id": "chunker", "label": "Chunker", "x": 550, "y": 55, "description": "Produces only the changed blocks for upload." },
-      { "id": "cursor", "label": "listChanges(cursor)", "x": 330, "y": 165, "description": "Pulls only server changes since this device's last cursor." },
+      { "id": "cursor", "label": "GET /changes?cursor=...", "x": 330, "y": 165, "description": "Pulls only server changes since this device's last cursor." },
       { "id": "server", "label": "Server", "x": 550, "y": 165, "description": "Receives committed blocks and serves incremental change lists." }
     ],
     "edges": [

@@ -16,15 +16,15 @@ const grouped = (Object.keys(CATEGORY_META) as Category[]).map((category) => ({
 
 const core = [
   {
-    method: "SYNC",
-    path: "client watcher → chunk → upload changed blocks",
+    method: "PUT",
+    path: "/blocks/{hash}",
     subsystem: "chunking-dedup",
     subsystemLabel: "Chunking, Hashing & Deduplication",
     why: "The write path, and the idea everything else depends on. A file is an ordered list of content-addressed block hashes, not a blob — that's what makes incremental sync and cross-user dedup possible at all.",
   },
   {
-    method: "COMMIT",
-    path: "Client.commit(path, block_hashes, parent_version_id)",
+    method: "POST",
+    path: "/files/{file_id}/versions",
     subsystem: "sync-protocol",
     subsystemLabel: "Sync Protocol — Detecting, Uploading & Propagating Changes",
     why: "The loop that turns a local file change into every other device converging on the same tree — detect, diff, upload, propagate, download.",
@@ -32,10 +32,10 @@ const core = [
 ];
 
 const later = [
-  { label: "Metadata & namespace sharding", path: "cross-cutting", subsystem: "metadata-service", subsystemLabel: "Metadata Service & the File/Folder Namespace" },
-  { label: "Change notification", path: "cross-cutting", subsystem: "notification-service", subsystemLabel: "Notification Service — Telling Devices Something Changed" },
-  { label: "Conflicting edits & version history", path: "cross-cutting", subsystem: "conflict-resolution", subsystemLabel: "Conflict Resolution & Versioning" },
-  { label: "Sharing & public links", path: "cross-cutting", subsystem: "sharing-permissions", subsystemLabel: "Sharing, Permissions & Public Links" },
+  { label: "Metadata & namespace sharding", path: "GET /metadata?path=...", subsystem: "metadata-service", subsystemLabel: "Metadata Service & the File/Folder Namespace" },
+  { label: "Change notification", path: "GET /notify/subscribe?namespaces=...", subsystem: "notification-service", subsystemLabel: "Notification Service — Telling Devices Something Changed" },
+  { label: "Conflicting edits & version history", path: "GET /files/{file_id}/versions", subsystem: "conflict-resolution", subsystemLabel: "Conflict Resolution & Versioning" },
+  { label: "Sharing & public links", path: "GET /links/{token}", subsystem: "sharing-permissions", subsystemLabel: "Sharing, Permissions & Public Links" },
 ];
 
 const outOfScope = [
@@ -91,7 +91,7 @@ const priorities = [
         core.map((ep) => (
           <li>
             <div class="endpoint-head">
-              <span class={`method ${ep.method === "SYNC" ? "get" : "index"}`}>{ep.method}</span>
+              <span class={`method ${ep.method === "PUT" ? "get" : "index"}`}>{ep.method}</span>
               <code class="path">{ep.path}</code>
             </div>
             <p class="why">

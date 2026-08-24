@@ -19,16 +19,17 @@ dropping one person's edit or corrupting the file.
 ## Detecting a Conflict
 
 The mechanism is **optimistic concurrency control**, using the
-`parent_version_id` already introduced in Sync Protocol's `commit()` call:
-every commit names the version it's building on top of. A commit only
-succeeds if the server's current version for that file still matches the
-client's stated parent — if another device already committed a newer
-version in the meantime, the parent no longer matches, and the server
-rejects the commit rather than silently overwriting.
+`parent_version_id` already introduced in Sync Protocol's
+`POST /files/{file_id}/versions`: every commit names the version it's
+building on top of. A commit only succeeds if the server's current
+version for that file still matches the client's stated parent — if
+another device already committed a newer version in the meantime, the
+parent no longer matches, and the server rejects the commit rather than
+silently overwriting.
 
 ```
-Device A: commit(file, blocks_A, parent_version=17) ──▶ server current version is still 17 ──▶ accepted, becomes version 18
-Device B: commit(file, blocks_B, parent_version=17) ──▶ server current version is now 18 ──▶ REJECTED (stale parent)
+Device A: POST .../versions {blocks_A, parent_version=17} ──▶ server current version is still 17 ──▶ 201, becomes version 18
+Device B: POST .../versions {blocks_B, parent_version=17} ──▶ server current version is now 18 ──▶ 409 Conflict (stale parent)
 ```
 
 This is the same pattern as an optimistic-lock `WHERE version = ?` update
@@ -39,10 +40,20 @@ detected is the actual design decision.
 ## API Design
 
 ```
-Client.commit(file_path, block_hashes, parent_version_id) -> version_id | CONFLICT
-Client.resolveConflict(file_path, local_blocks) -> conflicted_copy_path
-Client.listVersions(file_id) -> [version_id, created_at, size]
-Client.restore(file_id, version_id) -> new_version_id   -- makes an old version current again, as a new version
+POST /files/{file_id}/versions
+  Body: { block_hashes: [hash, ...], parent_version_id }
+  -> 201 { version_id }  |  409 Conflict
+
+POST /files
+  Body: { path: "<name> (conflicted copy).<ext>", block_hashes: [hash, ...] }
+  -> 201 { file_id, version_id }          -- uploads the losing version as a new file, on 409
+
+GET /files/{file_id}/versions
+  -> 200 [{ version_id, created_at, size }, ...]
+
+POST /files/{file_id}/restore
+  Body: { version_id }
+  -> 200 { new_version_id }                -- makes an old version current again, as a new version
 ```
 
 ## Basic Approach — Last-Write-Wins
@@ -108,7 +119,7 @@ rather than just correct in the moment:
 
 - **Full version chain with restore**: every commit — not just conflicts —
   creates a new `file_version` row linked via `parent_version_id`, forming
-  a full history. `listVersions` and `restore` (from the API above) let a
+  a full history. `GET .../versions` and `POST .../restore` (from the API above) let a
   user browse and roll back to any prior point, which is also what makes
   "restore this file to before the conflict" a first-class recovery path,
   not just a manual re-download of the conflicted copy.

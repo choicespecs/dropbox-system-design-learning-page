@@ -39,17 +39,26 @@ modeling them as "just a link with more permissions."
 ## API Design
 
 ```
-Sharing.addMember(namespace_id, user_id, role: "viewer" | "editor") -> void
-Sharing.removeMember(namespace_id, user_id) -> void
-Sharing.checkAccess(namespace_id, user_id) -> role | null
+POST /namespaces/{namespace_id}/members
+  Body: { user_id, role: "viewer" | "editor" }
+  -> 200
 
-Links.createLink(file_id, permission: "view" | "edit", expires_at?) -> { url, token }
-Links.resolveLink(token) -> pre_signed_blob_url | 403
+DELETE /namespaces/{namespace_id}/members/{user_id}
+  -> 200
+
+POST /links
+  Body: { file_id, permission: "view" | "edit", expires_at? }
+  -> 201 { url, token }
+
+GET /links/{token}
+  -> 302 redirect to a pre-signed blob URL   |   403
 ```
 
-`checkAccess` is called on essentially every metadata and sync operation
-touching a shared namespace; `resolveLink` is called once, by an anonymous
-browser, and never touches the sync path at all.
+There's no client-facing "check access" endpoint — access is checked
+internally on essentially every metadata and sync request touching a
+shared namespace, not called out as its own call. `GET /links/{token}` is
+called once, by an anonymous browser, and never touches the sync path at
+all.
 
 ## Database Schema
 
@@ -102,8 +111,9 @@ Request(user_id, namespace_id) ──▶ SELECT role FROM namespace_members WHER
 
 ### How it works
 
-Cache `checkAccess` results (short TTL, invalidated on membership change)
-since the same user repeatedly hits the same namespace across a sync
+Cache the internal access-check result (short TTL, invalidated on
+membership change) since the same user repeatedly hits the same namespace
+across a sync
 session. On the sync side, treat a newly shared folder as if the new
 member's client just discovered a new namespace: it gets its own entry in
 that device's local index, its own subscription in the Notification
@@ -125,7 +135,7 @@ Access check ──▶ cache hit? use cached role : query + cache with short TTL
   machinery pick it up.
 - **Pro**: Caching keeps the extra authorization check from being a
   meaningful tax on every hot-path request.
-- **Con**: Cache invalidation on `removeMember` has to be immediate and
+- **Con**: Cache invalidation on `DELETE /namespaces/{id}/members/{user_id}` has to be immediate and
   reliable — a stale cached "still has access" entry after someone is
   removed from a shared folder is a real security bug, not just a
   freshness inconvenience like most other caches in this system.
@@ -137,15 +147,15 @@ Access check ──▶ cache hit? use cached role : query + cache with short TTL
 A public link never grants access through the membership/ACL path at all
 — it's a **capability token**: possessing the unguessable `token` in
 `shared_links` *is* the authorization, with no user identity involved.
-`resolveLink` validates the token (exists, not expired, permission level)
-and returns a **pre-signed URL** — a time-limited, cryptographically
+`GET /links/{token}` validates the token (exists, not expired, permission
+level) and returns a **pre-signed URL** — a time-limited, cryptographically
 signed URL pointing directly at the blob in the block/storage layer,
 generated on demand so the anonymous requester downloads the actual bytes
 directly from storage instead of proxying through the application
 servers.
 
 ```
-Anonymous browser ──▶ GET /link/<token> ──▶ resolveLink: validate token, not expired ──▶ generate pre-signed blob URL (5 min TTL) ──▶ redirect
+Anonymous browser ──▶ GET /links/{token} ──▶ validate token, not expired ──▶ generate pre-signed blob URL (5 min TTL) ──▶ 302 redirect
                                                                                                     │
                                                                                                     ▼
                                                                           Browser downloads directly from blob storage
@@ -161,7 +171,7 @@ Anonymous browser ──▶ GET /link/<token> ──▶ resolveLink: validate to
   (copy-pasted somewhere, cached by a proxy) stops working quickly, without
   needing to revoke anything.
 - **Con**: Revoking a link (`expires_at` in the past, or deleting the row)
-  only stops *future* `resolveLink` calls — a pre-signed URL already
+  only stops *future* `GET /links/{token}` calls — a pre-signed URL already
   handed out remains valid until its own short TTL expires, an unavoidable
   small window given the whole point is that it's checked once and then
   used directly.

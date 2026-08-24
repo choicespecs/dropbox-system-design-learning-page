@@ -60,18 +60,28 @@ why the answer is more specific than "always use CDC."
 Chunking and dedup are internal to the client and the block service — never
 called directly by an end user:
 
+Chunking itself (`Chunker.split`) is entirely client-local — nothing to
+call over the network for it. Everything past that point is a small,
+plain HTTP surface over the block store:
+
 ```
-Chunker.split(file_bytes) -> [(hash, blob)]      -- client-local, splits a file into content-addressed blocks
-BlockService.exists(hashes: [hash]) -> [bool]     -- ask before uploading, to skip blocks already stored
-BlockService.put(hash, blob) -> void              -- idempotent upload; a duplicate put is a no-op refcount bump
-BlockService.get(hash) -> blob                    -- fetch one block by its content hash
+POST /blocks/check
+  Body: { hashes: [hash, ...] }
+  -> 200 { missing: [hash, ...] }
+
+PUT /blocks/{hash}
+  Body: raw block bytes
+  -> 201 Created | 200 OK   (idempotent — a duplicate PUT just bumps refcount)
+
+GET /blocks/{hash}
+  -> 200, raw block bytes
 ```
 
-`BlockService.exists` is the call that makes deduplication actually pay
-off across the network, not just on disk — a client checks which of a
-file's block hashes the server already has *before* uploading anything, so
-a file identical to one already stored anywhere in the system (by any
-user) uploads zero bytes.
+`POST /blocks/check` is the call that makes deduplication actually pay
+off across the network, not just on disk — a client sends the hashes for
+every block in a file and gets back only the ones the server doesn't
+already have, *before* uploading anything, so a file identical to one
+already stored anywhere in the system (by any user) uploads zero bytes.
 
 ## Database Schema
 
@@ -128,7 +138,7 @@ File ──▶ SHA-256(whole file) ──▶ exists in store? ──▶ yes: lin
 Split every file into fixed-size blocks (Dropbox uses 4MB in production —
 see below) at fixed byte offsets: bytes `[0, 4MB)`, `[4MB, 8MB)`, and so
 on. Hash each block independently and dedup at the block level via
-`BlockService.exists`.
+`POST /blocks/check`.
 
 ```
 File ──▶ split at fixed 4MB offsets ──▶ hash each block ──▶ exists? skip : upload

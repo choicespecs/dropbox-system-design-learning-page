@@ -8,13 +8,13 @@ techChoices: ["Long Polling", "WebSockets", "Fanout", "Connection Sharding", "He
 
 ## Overview
 
-Sync Protocol's `listChanges(cursor)` answers "what changed since I last
-checked" — but something still has to tell a device *when* to check.
+Sync Protocol's `GET /changes?cursor=...` answers "what changed since I
+last checked" — but something still has to tell a device *when* to check.
 Without that trigger, a device either polls constantly (wasteful, and
 still adds latency up to the poll interval) or waits far too long to
 notice a change made on another device. The notification service's entire
 job is to close that gap: hold a lightweight, cheap connection open per
-device, and push a tiny "something changed, go call `listChanges`" signal
+device, and push a tiny "something changed, go call `GET /changes`" signal
 the instant a relevant write lands — without ever pushing the actual file
 data over that connection.
 
@@ -39,11 +39,11 @@ data over that connection.
   many more concurrent open connections.
 
 ```
-Device ──▶ open connection (long-poll or persistent) ──▶ Notification Server holds it ──▶ change happens ──▶ push signal ──▶ device calls listChanges()
+Device ──▶ open connection (long-poll or persistent) ──▶ Notification Server holds it ──▶ change happens ──▶ push signal ──▶ device calls GET /changes
 ```
 
 The signal itself is intentionally minimal — usually just "namespace X
-changed" — the device still calls `listChanges` to fetch the actual delta.
+changed" — the device still calls `GET /changes` to fetch the actual delta.
 This separation matters: the notification path can be cheap and stateless
 about *what* changed, because the metadata service and journal (see
 Metadata Service, Sync Protocol) remain the single source of truth for
@@ -52,15 +52,16 @@ the actual content of the change.
 ## API Design
 
 ```
-Notify.subscribe(device_id, namespace_ids: [id]) -> connection
-   -- opens a long-poll or persistent connection, registers interest in a set of namespaces
-
-Notify.publish(namespace_id) -> void
-   -- called internally by the metadata service after a committed write; fans out to every subscribed connection
+GET /notify/subscribe?namespaces={id,id,...}
+  -- long-polling: request held open by the server until something changes or a timeout fires
+  -- or Upgrade: websocket, for the persistent-connection version (see Advanced Approach)
+  -> 200 { namespace_id }   (long-poll response)   |   push frames over the socket
 ```
 
-`publish` is never called by a client — it's an internal signal fired by
-the metadata write path the instant a journal entry lands.
+There is no client-facing publish endpoint — internally, the metadata
+write path fires a signal (over pub/sub, in the Scaled Approach below)
+the instant a journal entry lands, and that's what fans out to every
+subscribed connection. A client only ever calls `subscribe`.
 
 ## Basic Approach — Long Polling, Single Server
 
@@ -154,7 +155,7 @@ Connection drop (server restart / network blip) ──▶ N devices ──▶ ea
 - **Con**: A device that's genuinely offline for an extended period (no
   network, laptop asleep) will have missed pushes entirely by the time it
   reconnects — this is exactly why the device still has to call
-  `listChanges(cursor)` on reconnect rather than trusting it received
+  `GET /changes?cursor=...` on reconnect rather than trusting it received
   every push while disconnected. The notification path is a latency
   optimization, never the source of truth for what changed.
 
