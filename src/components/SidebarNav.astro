@@ -55,7 +55,8 @@ const grouped = (Object.keys(CATEGORY_META) as Category[]).map((category) => ({
     flex-direction: column;
     gap: var(--space-6);
     padding: var(--space-5) var(--space-4);
-    min-width: 220px;
+    width: 220px;
+    flex-shrink: 0;
   }
 
   .group-label {
