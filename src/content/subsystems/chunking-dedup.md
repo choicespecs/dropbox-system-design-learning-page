@@ -57,12 +57,9 @@ why the answer is more specific than "always use CDC."
 
 ## API Design
 
-Chunking and dedup are internal to the client and the block service — never
-called directly by an end user:
-
 Chunking itself (`Chunker.split`) is entirely client-local — nothing to
 call over the network for it. Everything past that point is a small,
-plain HTTP surface over the block store:
+plain REST surface over the block store, called directly by the client:
 
 ```
 POST /blocks/check
@@ -82,6 +79,17 @@ off across the network, not just on disk — a client sends the hashes for
 every block in a file and gets back only the ones the server doesn't
 already have, *before* uploading anything, so a file identical to one
 already stored anywhere in the system (by any user) uploads zero bytes.
+
+Other backend services need blocks too, but never through this public
+surface — a pre-signed download URL (Sharing, Permissions & Public
+Links) and the garbage collector (Conflict Resolution & Versioning) both
+read and delete blocks via **internal RPC** straight to the block store,
+not over this REST API:
+
+```
+BlockStore.Get(hash) -> blob        -- used internally to mint a pre-signed URL
+BlockStore.DecrRef(hash) -> void    -- used internally by the GC job once a version is purged
+```
 
 ## Database Schema
 

@@ -3,7 +3,7 @@ title: Metadata Service & the File/Folder Namespace
 teaser: How do you store a mutable directory tree with billions of files in a database, and keep it fast once one user's namespace won't fit on one machine?
 category: scaling
 order: 1
-techChoices: ["Materialized Path", "Namespace Sharding", "Consistent Hashing", "Two-Phase Commit", "Read Replicas"]
+techChoices: ["Materialized Path", "Namespace Sharding", "Consistent Hashing", "Internal RPC (gRPC)", "Two-Phase Commit", "Read Replicas"]
 ---
 
 ## Overview
@@ -118,14 +118,16 @@ Client ──▶ Metadata API ──▶ Single Postgres instance (files + file_v
 Split the metadata database across many machines, sharded by
 **namespace** — a namespace being one user's personal storage, or one
 shared folder. Route every request by `namespace_id` through consistent
-hashing, the same pattern covered in the Search Engine guide's Sharding
-subsystem for document IDs. Crucially, sharding by namespace (not by
-individual file) means an entire directory tree — and every operation
-that touches multiple files in it, like a folder move — stays on one
-shard.
+hashing. Crucially, sharding by namespace (not by individual file) means
+an entire directory tree — and every operation that touches multiple
+files in it, like a folder move — stays on one shard.
+
+The client still only ever sees the one public REST call (`GET
+/metadata`, `POST /files/move`, etc.) — the router-to-shard hop is
+**internal RPC**, not a second public HTTP round trip:
 
 ```
-Client ──▶ Router (hash namespace_id) ──▶ Shard owning that namespace ──▶ files + file_versions for that namespace only
+Client ──▶ [public REST] ──▶ Router (hash namespace_id) ──▶ [internal RPC] ──▶ Shard owning that namespace ──▶ files + file_versions for that namespace only
 ```
 
 ### Tradeoffs
@@ -190,6 +192,9 @@ Read  ──▶ Shard Read Replica (GET /folders / GET /metadata)
 - **Namespace-based consistent hashing** — sharding unit chosen to match
   the unit that operations (folder moves, tree listings) actually operate
   over, not an arbitrary hash of file ID.
+- **Internal RPC (gRPC)** — the router-to-shard hop is a service-to-service
+  call, not a second public HTTP round trip; the client only ever sees
+  one REST call regardless of how many internal hops it took to serve it.
 - **Two-phase commit** — the standard mechanism for a write that must
   atomically span two shards.
 - **Read replicas** — the standard way to scale a read-heavy workload

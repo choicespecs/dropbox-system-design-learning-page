@@ -3,7 +3,7 @@ title: Sharing, Permissions & Public Links
 teaser: How does sharing a folder with someone turn into them syncing it as if it were their own, and how does a public link serve a file to someone with no account at all?
 category: auxiliary
 order: 2
-techChoices: ["ACL / Membership Table", "Namespace Membership", "Pre-Signed URL", "Capability Token"]
+techChoices: ["ACL / Membership Table", "Namespace Membership", "Internal RPC", "Pre-Signed URL", "Capability Token"]
 ---
 
 ## Overview
@@ -54,11 +54,23 @@ GET /links/{token}
   -> 302 redirect to a pre-signed blob URL   |   403
 ```
 
-There's no client-facing "check access" endpoint — access is checked
-internally on essentially every metadata and sync request touching a
-shared namespace, not called out as its own call. `GET /links/{token}` is
-called once, by an anonymous browser, and never touches the sync path at
-all.
+There's no client-facing "check access" endpoint. The access check is
+called *internally*, by Metadata Service and Sync Protocol, on
+essentially every request touching a shared namespace — hundreds of
+times more often than any client-facing sharing call above. Putting it
+behind a public HTTP hop would add a full network round trip to every
+metadata read and every commit, so it's an internal RPC call instead:
+
+```
+Sharing.CheckAccess(namespace_id, user_id) -> role | none
+  -- called by Metadata Service and Sync Protocol's request handlers,
+     in-process or over internal RPC depending on deployment — never
+     reachable from outside the backend, and never goes through the
+     public REST layer at all
+```
+
+`GET /links/{token}` is the opposite case: called once, by an anonymous
+browser with no account, and never touches the sync path at all.
 
 ## Database Schema
 
@@ -184,6 +196,10 @@ Anonymous browser ──▶ GET /links/{token} ──▶ validate token, not exp
 - **Cached ACL checks with short TTL** — keeps authorization off the
   critical-path latency budget while staying correct enough for a
   permission model.
+- **Internal RPC** — the access check itself is a service-to-service call
+  from Metadata Service and Sync Protocol, never a public endpoint; it
+  runs on every request touching a shared namespace, which is exactly why
+  it can't afford to be a public HTTP hop.
 - **Capability tokens (unguessable, bearer-style)** — the standard model
   for "anyone with this specific link" access, deliberately decoupled from
   user identity.

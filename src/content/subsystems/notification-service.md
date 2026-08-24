@@ -3,7 +3,7 @@ title: Notification Service — Telling Devices Something Changed
 teaser: How does a change on one device reach every other device the user owns within seconds, without every device hammering the server on a timer?
 category: scaling
 order: 2
-techChoices: ["Long Polling", "WebSockets", "Fanout", "Connection Sharding", "Heartbeat / Backoff"]
+techChoices: ["Long Polling", "WebSockets", "Persistent Listener", "Internal Pub/Sub", "Fanout", "Connection Sharding", "Heartbeat / Backoff"]
 ---
 
 ## Overview
@@ -51,17 +51,41 @@ the actual content of the change.
 
 ## API Design
 
+Worth being precise here: only one of these three is a normal
+request/response REST call. The other two are a different shape of
+call entirely, and naming that difference out loud is part of a
+complete answer.
+
+**Client-facing — not a REST call, a listener.** The client doesn't get
+a response and move on; it opens a connection and *keeps it open*,
+waiting for the server to push into it whenever it wants:
+
 ```
 GET /notify/subscribe?namespaces={id,id,...}
-  -- long-polling: request held open by the server until something changes or a timeout fires
-  -- or Upgrade: websocket, for the persistent-connection version (see Advanced Approach)
-  -> 200 { namespace_id }   (long-poll response)   |   push frames over the socket
+  -- long-polling: the HTTP request itself is held open by the server
+     until something changes or a timeout fires, then responds and the
+     client immediately reopens it
+  -- or: Connection: Upgrade → websocket, for the persistent-connection
+     version (see Advanced Approach) — one long-lived socket, server
+     pushes frames down it whenever it wants, no request per push
 ```
 
-There is no client-facing publish endpoint — internally, the metadata
-write path fires a signal (over pub/sub, in the Scaled Approach below)
-the instant a journal entry lands, and that's what fans out to every
-subscribed connection. A client only ever calls `subscribe`.
+**Internal — RPC / pub-sub, never exposed publicly.** Nothing calls this
+over the public internet; it's how the metadata write path (a different
+service) tells whichever notification server holds the relevant
+connections that something happened:
+
+```
+NotifyInternal.Publish(namespace_id) -> void
+  -- fired by the metadata write path's request handler the instant a
+     journal entry lands, over internal RPC (gRPC/Thrift) in the Basic
+     Approach below, or as a message published to a pub/sub topic once
+     notification servers are sharded (see Scaled Approach) — either
+     way, it is not an HTTP endpoint and a client can never call it
+```
+
+A client only ever calls `subscribe`; it never sees `Publish` in any
+form.
 
 ## Basic Approach — Long Polling, Single Server
 
@@ -167,10 +191,15 @@ Connection drop (server restart / network blip) ──▶ N devices ──▶ ea
 - **WebSockets** — the throughput-optimized evolution once connection
   count and change frequency justify a persistent connection's added
   server-side cost.
+- **Persistent listener, not a REST call** — worth naming as its own
+  category: the client-facing subscribe call is a held-open connection
+  the server pushes into on its own schedule, not a request that returns
+  a response and completes.
 - **Consistent hashing by namespace** — sharding notification servers the
   same way as the metadata service they're downstream of.
-- **Pub/Sub (Redis/Kafka)** — decouples the metadata write path from
-  notification server topology.
+- **Internal Pub/Sub (Redis/Kafka)** — the mechanism behind the scenes:
+  decouples the metadata write path from notification server topology,
+  and is never reachable from outside the backend.
 - **Backoff with jitter** — the standard defense against reconnect storms
   after any shared infrastructure restarts.
 
