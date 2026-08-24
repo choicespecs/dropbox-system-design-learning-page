@@ -1,0 +1,42 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "file", "label": "Local File", "x": 110, "y": 90, "description": "The full file on the client's disk, about to be synced." },
+      { "id": "hash", "label": "SHA-256 Whole File", "x": 330, "y": 90, "description": "Hashes the entire file as one unit." },
+      { "id": "store", "label": "Blob Store", "x": 550, "y": 90, "description": "Stores the whole file as one blob keyed by its hash." }
+    ],
+    "edges": [
+      { "from": "file", "to": "hash" },
+      { "from": "hash", "to": "store" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "file", "label": "Local File", "x": 110, "y": 110, "description": "The full file on the client's disk." },
+      { "id": "chunker", "label": "Fixed 4MB Chunker", "x": 330, "y": 110, "description": "Splits the file at fixed byte offsets into 4MB blocks." },
+      { "id": "exists", "label": "BlockService.exists", "x": 550, "y": 55, "description": "Checks which block hashes the server already has stored." },
+      { "id": "put", "label": "BlockService.put", "x": 550, "y": 165, "description": "Uploads only the blocks not already present anywhere in the store." }
+    ],
+    "edges": [
+      { "from": "file", "to": "chunker" },
+      { "from": "chunker", "to": "exists" },
+      { "from": "exists", "to": "put" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "oldfile", "label": "Old Local Copy", "x": 110, "y": 55, "description": "Previous version of the file, still on disk." },
+      { "id": "newfile", "label": "New Local Copy", "x": 110, "y": 165, "description": "File after the user's edit." },
+      { "id": "diff", "label": "Local Diff", "x": 330, "y": 110, "description": "Directly compares old vs new bytes on disk — no rolling hash needed since both versions are local." },
+      { "id": "changed", "label": "Changed 4MB Blocks", "x": 550, "y": 55, "description": "Only the blocks whose bytes actually differ." },
+      { "id": "refcount", "label": "Refcounted Block Store", "x": 550, "y": 165, "description": "Unchanged blocks are reused by reference; refcount tracks who points at each block." }
+    ],
+    "edges": [
+      { "from": "oldfile", "to": "diff" },
+      { "from": "newfile", "to": "diff" },
+      { "from": "diff", "to": "changed" },
+      { "from": "diff", "to": "refcount" },
+      { "from": "changed", "to": "refcount" }
+    ]
+  }
+}

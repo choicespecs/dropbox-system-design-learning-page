@@ -1,0 +1,41 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "device", "label": "Device", "x": 110, "y": 90, "description": "Polls the server on a fixed interval." },
+      { "id": "tree", "label": "GET /tree", "x": 330, "y": 90, "description": "Returns the entire current file tree metadata." },
+      { "id": "diff", "label": "Full Local Diff", "x": 550, "y": 90, "description": "Compares the whole tree against the local index to find changes." }
+    ],
+    "edges": [
+      { "from": "device", "to": "tree" },
+      { "from": "tree", "to": "diff" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "watcher", "label": "FS Watcher (inotify)", "x": 110, "y": 55, "description": "OS emits an event the instant a local file changes." },
+      { "id": "index", "label": "Local Index", "x": 330, "y": 55, "description": "Client's own DB of path → last-known state." },
+      { "id": "chunker", "label": "Chunker", "x": 550, "y": 55, "description": "Produces only the changed blocks for upload." },
+      { "id": "cursor", "label": "listChanges(cursor)", "x": 330, "y": 165, "description": "Pulls only server changes since this device's last cursor." },
+      { "id": "server", "label": "Server", "x": 550, "y": 165, "description": "Receives committed blocks and serves incremental change lists." }
+    ],
+    "edges": [
+      { "from": "watcher", "to": "index" },
+      { "from": "index", "to": "chunker" },
+      { "from": "chunker", "to": "server" },
+      { "from": "cursor", "to": "server" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "deviceA", "label": "Device A (writer)", "x": 110, "y": 55, "description": "Makes a local change and appends it to the journal." },
+      { "id": "journal", "label": "Append-Only Journal", "x": 330, "y": 110, "description": "Single ordered log of every change, from every device." },
+      { "id": "deviceB", "label": "Device B", "x": 550, "y": 55, "description": "Replays journal entries after its own cursor." },
+      { "id": "deviceC", "label": "Device C", "x": 550, "y": 165, "description": "Independently replays from its own cursor — order is identical for all devices." }
+    ],
+    "edges": [
+      { "from": "deviceA", "to": "journal" },
+      { "from": "journal", "to": "deviceB" },
+      { "from": "journal", "to": "deviceC" }
+    ]
+  }
+}

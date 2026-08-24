@@ -1,0 +1,41 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "request", "label": "Request(user, namespace)", "x": 110, "y": 90, "description": "Any metadata or sync operation on a namespace." },
+      { "id": "acl", "label": "namespace_members Lookup", "x": 330, "y": 90, "description": "Direct query for the caller's role." },
+      { "id": "decision", "label": "Allow / 403", "x": 550, "y": 90, "description": "Role present and sufficient? proceed, else reject." }
+    ],
+    "edges": [
+      { "from": "request", "to": "acl" },
+      { "from": "acl", "to": "decision" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "add", "label": "addMember(namespace, user)", "x": 110, "y": 55, "description": "Owner shares the folder with a new member." },
+      { "id": "row", "label": "namespace_members Row", "x": 330, "y": 55, "description": "New member now has a role on this namespace." },
+      { "id": "discover", "label": "Client Discovers Namespace", "x": 550, "y": 55, "description": "New member's device treats it like any other namespace." },
+      { "id": "journal", "label": "Journal + Notifications", "x": 770, "y": 55, "description": "Same sync machinery every namespace already uses." },
+      { "id": "check", "label": "checkAccess (cached)", "x": 330, "y": 165, "description": "Short-TTL cache avoids a DB hit on every hot-path request." }
+    ],
+    "edges": [
+      { "from": "add", "to": "row" },
+      { "from": "row", "to": "discover" },
+      { "from": "discover", "to": "journal" },
+      { "from": "row", "to": "check" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "anon", "label": "Anonymous Browser", "x": 110, "y": 90, "description": "No account, holds a link with a token." },
+      { "id": "resolve", "label": "resolveLink(token)", "x": 330, "y": 90, "description": "Validates the token exists, isn't expired, checks permission level." },
+      { "id": "presign", "label": "Generate Pre-Signed URL", "x": 550, "y": 90, "description": "Short-TTL, cryptographically signed URL to the blob." },
+      { "id": "storage", "label": "Blob Storage", "x": 770, "y": 90, "description": "Serves the file directly — bypasses metadata DB and sync path entirely." }
+    ],
+    "edges": [
+      { "from": "anon", "to": "resolve" },
+      { "from": "resolve", "to": "presign" },
+      { "from": "presign", "to": "storage" }
+    ]
+  }
+}

@@ -1,0 +1,333 @@
+---
+import AppShell from "../layouts/AppShell.astro";
+import { withBase } from "../lib/url";
+
+const groups = [
+  {
+    category: "Scoping the Problem",
+    items: [
+      {
+        q: "How do you scope this in the first five minutes?",
+        a: `Name the two-stage pipeline before drawing a single box — turn a
+        file into content-addressed blocks, sync those blocks between a
+        client and the server through a commit protocol — and say out loud
+        why each stage earns its place: one is what makes incremental
+        upload and dedup possible at all, one is what makes multiple
+        devices converge on the same state. Then rattle off what you're
+        deferring — metadata sharding, change notification, conflict
+        handling, sharing — in one breath, and name 2–3 things explicitly
+        out of scope, like real-time collaborative co-editing or end-to-end
+        encryption. Doing this unprompted is what separates "I'm scoping
+        deliberately" from "I don't know where to start."`,
+      },
+      {
+        q: "How do you estimate scale — file count, block storage, and sync request volume?",
+        a: `Talk through the arithmetic out loud instead of stating a
+        memorized number. For example: "Say there are 500 million users
+        averaging 2GB of stored data each — that's roughly an exabyte of
+        raw storage before dedup and block-level reuse bring the real
+        number down meaningfully. If each user's client checks in a few
+        times a minute across all their devices, that's tens of millions of
+        sync requests per second at peak, which is why metadata has to be
+        sharded and why notification can't be built on naive polling." The
+        specific numbers matter less than showing that storage volume,
+        metadata write rate, and live-connection count are three separate
+        constraints that justify three separate subsystems, not one blob
+        called "the backend."`,
+      },
+    ],
+  },
+  {
+    category: "Design Deep-Dives",
+    items: [
+      {
+        q: "Fixed-size blocks or content-defined chunking — how do you decide?",
+        a: `Start from what the client actually has access to. Content-
+        defined chunking (a rolling hash finding content-determined block
+        boundaries) exists to solve the case where only one side of a diff
+        has the full file — the classic rsync problem. A sync client isn't
+        in that situation: it has both the old and new version of a changed
+        file sitting on local disk at the same time, so it can diff them
+        directly and skip the rolling-hash machinery entirely. That's why
+        Dropbox's actual production chunker uses simple fixed 4MB blocks,
+        not CDC — naming that real-world detail, and the reasoning behind
+        it, is what shows you understand the tradeoff rather than reciting
+        "use content-defined chunking" as a reflex.`,
+        link: { href: "/subsystems/chunking-dedup", label: "Chunking, Hashing & Deduplication" },
+      },
+      {
+        q: "How do you shard the metadata database without breaking folder moves?",
+        a: `Shard by namespace (one user's personal storage, or one shared
+        folder), not by individual file ID. The operations that actually
+        matter — listing a folder, moving a whole subtree — need every file
+        under that folder to live on the same shard; sharding by
+        namespace guarantees that, while sharding by file ID would scatter
+        a single folder's contents across many shards and turn every folder
+        listing into a scatter-gather query. The cost is that an
+        unusually large namespace (a heavily shared folder) can still
+        become a hot shard — naming that limitation explicitly is part of
+        a complete answer, not a gap to hide.`,
+        link: { href: "/subsystems/metadata-service", label: "Metadata Service & the File/Folder Namespace" },
+      },
+      {
+        q: "How does the client know when to check for changes, without polling constantly?",
+        a: `This is the trigger problem, and it's worth separating cleanly
+        from the actual sync mechanism: the metadata service and journal
+        already know what changed and can hand a device a delta cheaply —
+        something still has to tell the device when to ask. Long polling
+        (hold an HTTP request open until something changes or a timeout
+        fires) is the pragmatic first version and is what Dropbox actually
+        shipped originally; persistent WebSocket connections are the
+        throughput-optimized evolution once connection count justifies the
+        added server-side cost. Either way, the push itself only carries
+        "something changed" — the device still calls back to fetch the real
+        delta, which keeps the notification path cheap and stateless.`,
+        link: { href: "/subsystems/notification-service", label: "Notification Service — Telling Devices Something Changed" },
+      },
+      {
+        q: "Two devices edit the same file offline — what actually happens when both reconnect?",
+        a: `Every commit names the version it's building on top of
+        (optimistic concurrency control), so the server can detect that two
+        writes raced even though it can't prevent it. The wrong answer is
+        last-write-wins — silently destroying one person's edit is close to
+        the worst possible failure mode for a product whose entire pitch is
+        "we never lose your files." The real production answer, in both
+        Dropbox and Google Drive, is a conflicted copy: the server's
+        version stays at the original path, the losing device's version is
+        uploaded alongside it under a new name, and the human resolves it.
+        Landing on that — and explaining why correctness beats convenience
+        here — is the strong answer.`,
+        link: { href: "/subsystems/conflict-resolution", label: "Conflict Resolution & Versioning" },
+      },
+    ],
+  },
+  {
+    category: "Failure & Consistency",
+    items: [
+      {
+        q: "What happens if a device goes offline for a week and then reconnects?",
+        a: `Nothing special has to happen — this is exactly why the sync
+        protocol is built around a journal and a change cursor instead of
+        relying on notifications to have been delivered. The device simply
+        resumes from its own last-known cursor and replays every journal
+        entry after that point, whether that's ten seconds of history or a
+        week's worth. The notification service is purely a latency
+        optimization for the common case; it's never the source of truth
+        for what changed, so a device missing every push while offline
+        doesn't lose any data — it just learns about the backlog on
+        reconnect instead of in real time.`,
+        link: { href: "/subsystems/sync-protocol", label: "Sync Protocol — Detecting, Uploading & Propagating Changes" },
+      },
+      {
+        q: "How do you avoid a thundering herd when a notification server restarts?",
+        a: `A server holding a large number of open connections restarting
+        drops all of them at once — if every device reconnects immediately,
+        the reconnect spike itself can overload whatever server they land
+        on next, which is a self-inflicted second outage. The fix is
+        reconnect backoff with jitter: each device waits a randomized delay
+        before reconnecting, spreading the reconnection load into a ramp
+        instead of a spike. Naming this unprompted is what separates "I
+        know WebSockets exist" from "I've thought about what happens when
+        shared infrastructure actually fails."`,
+        link: { href: "/subsystems/notification-service", label: "Notification Service — Telling Devices Something Changed" },
+      },
+      {
+        q: "A user permanently deletes a file — can you actually lose data by mistake?",
+        a: `Not immediately, by design: delete is soft first. The
+        file_versions row is marked deleted_at and kept, along with its
+        blocks' refcounts untouched, for a retention window (e.g. 30 days),
+        during which it's fully restorable from trash or version history.
+        Only after that window does a background garbage-collection job
+        decrement each block's refcount and physically remove any block
+        whose refcount hits zero. The failure mode worth naming explicitly
+        is the opposite risk: a bug in that GC job decrementing a refcount
+        for a block another version still needs would cause real,
+        unrecoverable data loss — which is why it has to be conservative
+        and auditable, not just "a job that runs on a timer."`,
+        link: { href: "/subsystems/conflict-resolution", label: "Conflict Resolution & Versioning" },
+      },
+    ],
+  },
+  {
+    category: "Operating the System",
+    items: [
+      {
+        q: "What would you monitor, and what would page someone?",
+        a: `Split it by subsystem: sync health (per-namespace journal
+        replication lag, commit rejection rate from conflicts), storage
+        health (block store refcount-zero backlog waiting on GC, storage
+        growth rate vs. dedup ratio), and the notification path (open
+        connection count per server, reconnect rate, push-to-listChanges
+        latency). A rising commit rejection rate or a growing journal lag
+        are both leading indicators that devices are silently falling
+        behind before users notice missing files — naming those
+        specifically, instead of a generic "I'd monitor uptime," is what
+        shows operational thinking.`,
+      },
+      {
+        q: "How do you protect the metadata service from a burst of writes — a folder of thousands of files all changing at once?",
+        a: `Treat it the same way any write-heavy system protects itself: a
+        per-namespace rate limit or queue absorbing bursts, so one
+        namespace's activity spike (a bulk import, a script touching
+        thousands of files) can't starve write capacity for every other
+        namespace sharing infrastructure. Because sharding is already done
+        by namespace, this containment is mostly free — a hot namespace
+        degrades its own shard's latency, not the whole metadata tier's —
+        which is worth calling out as a direct benefit of the sharding
+        choice made earlier, not a separate mechanism bolted on after.`,
+        link: { href: "/subsystems/metadata-service", label: "Metadata Service & the File/Folder Namespace" },
+      },
+      {
+        q: "If you had another week, what would you build next?",
+        a: `Don't answer with a random feature — answer with whatever the
+        design's current weakest assumption is. A strong version names
+        something already flagged in this guide: real-time collaborative
+        co-editing (which needs an operational-transform or CRDT model this
+        design deliberately doesn't attempt), finer-grained rebalancing for
+        uneven namespace load on a heavily shared folder, or client-side
+        end-to-end encryption layered on top of the existing block store.
+        It shows you know your own design's edges rather than treating it
+        as finished.`,
+      },
+    ],
+  },
+];
+---
+
+<AppShell title="Interview Prep" description="Common Dropbox / Google Drive system design interview questions and how to answer them out loud.">
+  <header class="intro">
+    <p class="eyebrow">Interview Prep</p>
+    <h1>Questions That Actually Come Up</h1>
+    <p>
+      Not a quiz — a rehearsal script. Each answer is written the way you'd
+      actually say it out loud in a room, not as a textbook definition.
+      Click a question to expand it.
+    </p>
+  </header>
+
+  {
+    groups.map((group) => (
+      <section class="group">
+        <h2>{group.category}</h2>
+        <div class="items">
+          {group.items.map((item) => (
+            <details class="item">
+              <summary>{item.q}</summary>
+              <div class="answer">
+                <p>{item.a}</p>
+                {item.link && (
+                  <a href={withBase(item.link.href)} class="jump">
+                    {item.link.label} →
+                  </a>
+                )}
+              </div>
+            </details>
+          ))}
+        </div>
+      </section>
+    ))
+  }
+</AppShell>
+
+<style>
+  .intro {
+    margin-bottom: var(--space-7);
+    max-width: 680px;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-accent-mint);
+    text-shadow: 0 0 8px var(--glow-mint);
+    margin-bottom: var(--space-2);
+  }
+
+  .intro h1 {
+    font-size: var(--text-2xl);
+    margin-bottom: var(--space-3);
+  }
+
+  .intro p:not(.eyebrow) {
+    color: var(--color-text-muted);
+  }
+
+  .group {
+    margin-bottom: var(--space-7);
+  }
+
+  .group h2 {
+    font-size: var(--text-sm);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    margin-bottom: var(--space-4);
+  }
+
+  .items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .item {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .item[open] {
+    border-color: var(--color-accent-mint);
+    box-shadow: 0 0 12px var(--glow-mint);
+  }
+
+  .item summary {
+    cursor: pointer;
+    list-style: none;
+    padding: var(--space-4);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .item summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .item summary::before {
+    content: "▸";
+    color: var(--color-accent-mint);
+    flex-shrink: 0;
+    transition: transform 150ms ease;
+  }
+
+  .item[open] summary::before {
+    transform: rotate(90deg);
+  }
+
+  .answer {
+    padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + var(--space-4) + 4px);
+  }
+
+  .answer p {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    margin-bottom: var(--space-3);
+  }
+
+  .jump {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-accent-mint);
+    white-space: nowrap;
+  }
+
+  .jump:hover {
+    text-decoration: underline;
+  }
+</style>

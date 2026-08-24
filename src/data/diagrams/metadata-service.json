@@ -1,0 +1,45 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "client", "label": "Client", "x": 110, "y": 90, "description": "Requests a file or folder by path." },
+      { "id": "api", "label": "Metadata API", "x": 330, "y": 90, "description": "Handles getEntry, listFolder, move, delete." },
+      { "id": "db", "label": "Single Postgres DB", "x": 550, "y": 90, "description": "One machine holds files + file_versions for every user." }
+    ],
+    "edges": [
+      { "from": "client", "to": "api" },
+      { "from": "api", "to": "db" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "client", "label": "Client", "x": 110, "y": 110, "description": "Requests a file or folder by path." },
+      { "id": "router", "label": "Router (hash namespace_id)", "x": 330, "y": 110, "description": "Routes every request to the shard owning that namespace." },
+      { "id": "shard1", "label": "Shard 1 (Namespaces A–F)", "x": 550, "y": 55, "description": "Owns the full tree for its assigned namespaces." },
+      { "id": "shard2", "label": "Shard 2 (Namespaces G–M)", "x": 550, "y": 110, "description": "Owns the full tree for its assigned namespaces." },
+      { "id": "shard3", "label": "Shard N", "x": 550, "y": 165, "description": "Owns the full tree for its assigned namespaces." }
+    ],
+    "edges": [
+      { "from": "client", "to": "router" },
+      { "from": "router", "to": "shard1" },
+      { "from": "router", "to": "shard2" },
+      { "from": "router", "to": "shard3" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "write", "label": "Write (move/edit)", "x": 110, "y": 55, "description": "A metadata write, possibly spanning two namespaces." },
+      { "id": "twopc", "label": "Two-Phase Commit", "x": 330, "y": 55, "description": "Coordinates delete-from-source and insert-into-destination atomically." },
+      { "id": "primary", "label": "Shard Primary", "x": 550, "y": 55, "description": "Writes metadata and appends to the journal in one transaction." },
+      { "id": "journal", "label": "Journal", "x": 770, "y": 55, "description": "Same write becomes visible to other devices via listChanges." },
+      { "id": "read", "label": "Read (listFolder)", "x": 110, "y": 165, "description": "A read-heavy metadata request." },
+      { "id": "replica", "label": "Shard Read Replica", "x": 550, "y": 165, "description": "Serves reads without adding load to the write-path primary." }
+    ],
+    "edges": [
+      { "from": "write", "to": "twopc" },
+      { "from": "twopc", "to": "primary" },
+      { "from": "primary", "to": "journal" },
+      { "from": "primary", "to": "replica" },
+      { "from": "read", "to": "replica" }
+    ]
+  }
+}

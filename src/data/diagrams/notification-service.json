@@ -1,0 +1,43 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "deviceA", "label": "Device A", "x": 110, "y": 60, "description": "Holds one long-poll request open." },
+      { "id": "deviceB", "label": "Device B", "x": 110, "y": 165, "description": "Holds one long-poll request open." },
+      { "id": "server", "label": "Notification Server", "x": 350, "y": 110, "description": "In-memory map of namespace_id → open connections, single machine." },
+      { "id": "write", "label": "Metadata Write", "x": 570, "y": 110, "description": "Triggers a response to every open connection for that namespace." }
+    ],
+    "edges": [
+      { "from": "deviceA", "to": "server" },
+      { "from": "deviceB", "to": "server" },
+      { "from": "write", "to": "server" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "write", "label": "Metadata Write", "x": 110, "y": 110, "description": "A committed change on some namespace." },
+      { "id": "pubsub", "label": "Pub/Sub (namespace topic)", "x": 330, "y": 110, "description": "Decouples the writer from notification server topology." },
+      { "id": "server1", "label": "Notify Server 1 (Namespaces A–F)", "x": 570, "y": 55, "description": "Holds connections only for its assigned namespaces." },
+      { "id": "server2", "label": "Notify Server 2 (Namespaces G–M)", "x": 570, "y": 165, "description": "Holds connections only for its assigned namespaces." }
+    ],
+    "edges": [
+      { "from": "write", "to": "pubsub" },
+      { "from": "pubsub", "to": "server1" },
+      { "from": "pubsub", "to": "server2" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "device", "label": "Device", "x": 110, "y": 90, "description": "Holds a persistent WebSocket connection." },
+      { "id": "heartbeat", "label": "Heartbeat", "x": 330, "y": 55, "description": "Periodic ping; unresponsive connections are dropped and reclaimed." },
+      { "id": "server", "label": "Notify Server", "x": 330, "y": 165, "description": "Pushes change signals down the open connection." },
+      { "id": "drop", "label": "Connection Drop", "x": 550, "y": 90, "description": "Server restart or network blip disconnects many devices at once." },
+      { "id": "backoff", "label": "Reconnect w/ Jittered Backoff", "x": 770, "y": 90, "description": "Devices stagger reconnects instead of all retrying at once." }
+    ],
+    "edges": [
+      { "from": "device", "to": "heartbeat" },
+      { "from": "device", "to": "server" },
+      { "from": "server", "to": "drop" },
+      { "from": "drop", "to": "backoff" }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "basic": {
+    "nodes": [
+      { "id": "deviceB", "label": "Device B (stale parent)", "x": 110, "y": 90, "description": "Commit rejected because another device already advanced the version." },
+      { "id": "retry", "label": "Retry w/ Latest Parent", "x": 330, "y": 90, "description": "Client blindly retries against the current server version." },
+      { "id": "overwrite", "label": "Overwrite", "x": 550, "y": 90, "description": "Device A's edit is silently destroyed." }
+    ],
+    "edges": [
+      { "from": "deviceB", "to": "retry" },
+      { "from": "retry", "to": "overwrite" }
+    ]
+  },
+  "scaled": {
+    "nodes": [
+      { "id": "deviceB", "label": "Device B (stale parent)", "x": 110, "y": 110, "description": "Commit rejected — server already has a newer version." },
+      { "id": "keep", "label": "Keep Server Version", "x": 330, "y": 55, "description": "Device A's version stays at the original path, untouched." },
+      { "id": "conflicted", "label": "Upload as Conflicted Copy", "x": 330, "y": 165, "description": "Device B's version is saved under a new name alongside it." },
+      { "id": "user", "label": "User", "x": 550, "y": 110, "description": "Sees both files, resolves manually." }
+    ],
+    "edges": [
+      { "from": "deviceB", "to": "keep" },
+      { "from": "deviceB", "to": "conflicted" },
+      { "from": "keep", "to": "user" },
+      { "from": "conflicted", "to": "user" }
+    ]
+  },
+  "advanced": {
+    "nodes": [
+      { "id": "delete", "label": "Delete / Old Version", "x": 110, "y": 90, "description": "User deletes a file or a newer version supersedes an old one." },
+      { "id": "soft", "label": "Soft Delete (deleted_at)", "x": 330, "y": 90, "description": "Row kept, visible in trash/version history for a retention window." },
+      { "id": "gc", "label": "GC Job (after window)", "x": 550, "y": 55, "description": "Decrements refcount on each block the version referenced." },
+      { "id": "blocks", "label": "Block Store", "x": 770, "y": 55, "description": "Physically deletes any block whose refcount hits zero." },
+      { "id": "restore", "label": "Restore", "x": 550, "y": 165, "description": "User can still restore from trash or version history within the window." }
+    ],
+    "edges": [
+      { "from": "delete", "to": "soft" },
+      { "from": "soft", "to": "gc" },
+      { "from": "gc", "to": "blocks" },
+      { "from": "soft", "to": "restore" }
+    ]
+  }
+}
