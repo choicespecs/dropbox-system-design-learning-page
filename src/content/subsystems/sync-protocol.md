@@ -1,4 +1,5 @@
 ---
+navLabel: "Sync Protocol"
 title: Sync Protocol — Detecting, Uploading & Propagating Changes
 teaser: How does a client notice a file changed on disk, get its blocks to the server, and get every other device the user owns to converge on the same state?
 category: data-flow

@@ -1,4 +1,5 @@
 ---
+navLabel: "Sharing & Permissions"
 title: Sharing, Permissions & Public Links
 teaser: How does sharing a folder with someone turn into them syncing it as if it were their own, and how does a public link serve a file to someone with no account at all?
 category: auxiliary

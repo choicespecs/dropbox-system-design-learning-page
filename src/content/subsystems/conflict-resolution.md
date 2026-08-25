@@ -1,4 +1,5 @@
 ---
+navLabel: "Conflict Resolution"
 title: Conflict Resolution & Versioning
 teaser: Two devices edit the same file while offline — how do you reconcile that without silently losing either person's work?
 category: auxiliary

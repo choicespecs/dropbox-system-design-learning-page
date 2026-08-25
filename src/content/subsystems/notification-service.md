@@ -1,4 +1,5 @@
 ---
+navLabel: "Notifications"
 title: Notification Service — Telling Devices Something Changed
 teaser: How does a change on one device reach every other device the user owns within seconds, without every device hammering the server on a timer?
 category: scaling

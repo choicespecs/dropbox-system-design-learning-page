@@ -1,4 +1,5 @@
 ---
+navLabel: "Chunking & Dedup"
 title: Chunking, Hashing & Deduplication
 teaser: How do you turn a file on disk into a set of blocks that can be uploaded incrementally, and deduplicated across every user in the system?
 category: data-flow

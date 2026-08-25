@@ -1,4 +1,5 @@
 ---
+navLabel: "Metadata Service"
 title: Metadata Service & the File/Folder Namespace
 teaser: How do you store a mutable directory tree with billions of files in a database, and keep it fast once one user's namespace won't fit on one machine?
 category: scaling
