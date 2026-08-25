@@ -1,5 +1,6 @@
 ---
 import AppShell from "../layouts/AppShell.astro";
+import { withBase } from "../lib/url";
 ---
 
 <AppShell title="Requirements" description="Functional requirements, non-functional requirements, and data flow for designing Dropbox / Google Drive.">
@@ -68,6 +69,49 @@ import AppShell from "../layouts/AppShell.astro";
       <li>The notification service pushes a lightweight "something changed" signal to the user's other online devices.</li>
       <li>Each other device fetches the delta from the journal since its last-known cursor and applies it locally.</li>
     </ol>
+
+    <h2>High-Level Design</h2>
+    <p>
+      With requirements set, sketch the minimal set of components that
+      satisfy them, wired directly to the endpoints above — not a generic
+      "backend" box.
+    </p>
+    <pre><code>Client ──▶ Block Store (PUT /blocks/{"{"}hash{"}"})
+   │
+   └──▶ Metadata Service ──▶ Metadata DB (sharded by namespace)
+                 │
+                 ▼
+            Change Journal ──▶ Notification Service ──▶ other Clients (push)</code></pre>
+
+    <h3>1. Uploading & Syncing a File — <code>PUT /blocks/{"{"}hash{"}"}</code>, <code>POST /files/{"{"}file_id{"}"}/versions</code></h3>
+    <p>
+      The client chunks the changed file into blocks locally and checks
+      which hashes the Block Store doesn't already have, uploading only
+      those. It then commits the new file version to the Metadata
+      Service, which writes to the sharded Metadata DB and appends an
+      entry to that namespace's Change Journal.{" "}
+      <a href={withBase("/subsystems/chunking-dedup")} class="jump">Chunking, Hashing & Deduplication →</a>{" "}
+      <a href={withBase("/subsystems/sync-protocol")} class="jump">Sync Protocol →</a>
+    </p>
+
+    <h3>2. Propagating the Change to Other Devices</h3>
+    <p>
+      The Notification Service holds a live connection per online device.
+      It picks up the new journal entry and pushes a lightweight
+      "something changed" signal to the user's other devices, which then
+      pull the actual delta from the Metadata Service rather than trusting
+      the push itself to carry the data.{" "}
+      <a href={withBase("/subsystems/notification-service")} class="jump">Notification Service →</a>
+    </p>
+
+    <h3>3. Sharing a File or Folder — <code>POST /links</code></h3>
+    <p>
+      The Sharing Service writes a row associating a principal — a
+      specific user, a link token, or a domain — with a role on a
+      namespace. Every subsequent metadata or sync request for that
+      namespace is checked against this ACL before being served.{" "}
+      <a href={withBase("/subsystems/sharing-permissions")} class="jump">Sharing, Permissions & Public Links →</a>
+    </p>
   </div>
 </AppShell>
 
@@ -129,5 +173,15 @@ import AppShell from "../layouts/AppShell.astro";
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .prose .jump {
+    color: var(--color-accent-mint);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  .prose .jump:hover {
+    text-decoration: underline;
   }
 </style>
