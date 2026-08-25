@@ -1,0 +1,19 @@
+{
+  "nodes": [
+    { "id": "client", "label": "Client", "x": 90, "y": 160, "description": "Detects a local file change and drives both the upload and the eventual sync-back." },
+    { "id": "blockstore", "label": "Block Store", "x": 350, "y": 60, "description": "PUT /blocks/{hash} — stores content-addressed blocks; only blocks the server doesn't already have are uploaded." },
+    { "id": "metadataservice", "label": "Metadata Service", "x": 350, "y": 260, "description": "Commits the new file version to the namespace and is the entry point for every sync request." },
+    { "id": "metadatadb", "label": "Metadata DB", "x": 610, "y": 260, "description": "Sharded by namespace — stores the file/folder tree and version history." },
+    { "id": "journal", "label": "Change Journal", "x": 850, "y": 260, "description": "Append-only per-namespace log of every committed change, replayable from any cursor." },
+    { "id": "notification", "label": "Notification Service", "x": 1090, "y": 160, "description": "Holds a live connection per online device and pushes a lightweight 'something changed' signal." },
+    { "id": "otherclients", "label": "Other Devices", "x": 1090, "y": 60, "description": "Pull the actual delta from the Metadata Service after being notified — the push itself carries no data." }
+  ],
+  "edges": [
+    { "from": "client", "to": "blockstore" },
+    { "from": "client", "to": "metadataservice" },
+    { "from": "metadataservice", "to": "metadatadb" },
+    { "from": "metadataservice", "to": "journal" },
+    { "from": "journal", "to": "notification" },
+    { "from": "notification", "to": "otherclients" }
+  ]
+}

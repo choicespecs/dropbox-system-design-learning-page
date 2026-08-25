@@ -1,6 +1,8 @@
 ---
 import AppShell from "../layouts/AppShell.astro";
+import OverviewDiagram from "../components/OverviewDiagram";
 import { withBase } from "../lib/url";
+import overviewDiagram from "../data/diagrams/high-level-design.json";
 ---
 
 <AppShell title="Requirements" description="Functional requirements, non-functional requirements, and data flow for designing Dropbox / Google Drive.">
@@ -76,12 +78,7 @@ import { withBase } from "../lib/url";
       satisfy them, wired directly to the endpoints above — not a generic
       "backend" box.
     </p>
-    <pre><code>Client ──▶ Block Store (PUT /blocks/{"{"}hash{"}"})
-   │
-   └──▶ Metadata Service ──▶ Metadata DB (sharded by namespace)
-                 │
-                 ▼
-            Change Journal ──▶ Notification Service ──▶ other Clients (push)</code></pre>
+    <OverviewDiagram client:visible config={overviewDiagram} accent="var(--color-accent-mint)" accentGlow="var(--glow-mint)" />
 
     <h3>1. Uploading & Syncing a File — <code>PUT /blocks/{"{"}hash{"}"}</code>, <code>POST /files/{"{"}file_id{"}"}/versions</code></h3>
     <p>
